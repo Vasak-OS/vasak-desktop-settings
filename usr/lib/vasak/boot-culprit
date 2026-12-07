@@ -1,0 +1,64 @@
+#!/bin/bash
+# Qué actualización rompió el arranque.
+#
+# Corre como root por pkexec: lee /.snapshots, que es de root. Lo que `boot-state`
+# no puede contestar sin permisos —cuál transacción dejó el sistema así— lo
+# contesta esto, y nada más: abre sólo los `info.xml` de snapper y devuelve tres
+# campos de texto. Ni lee otra cosa ni escribe nada, para que darle lectura a la
+# sesión (allow_active=yes en la política) no abra más que eso.
+#
+# Cómo encuentra la sospechosa: se arrancó la instantánea N porque anda. La
+# transacción que vino **después** de N es la que pudo romper el arranque —
+# `snap-pac` toma una instantánea después de cada transacción de pacman, así que
+# está en /.snapshots con número mayor que N, montada aunque la raíz viva no lo
+# esté—. La primera con número mayor que N es esa transacción, y su descripción
+# es el comando de pacman que la causó.
+#
+# Uso: boot-culprit <N> [dir-de-instantáneas]
+#      N es el número de la instantánea arrancada, tal como lo da `boot-state`.
+#      El segundo argumento es para las pruebas; sin él, /.snapshots.
+set -euo pipefail
+
+N=${1:-}
+DIR=${2:-/.snapshots}
+
+# No confiar en el número: tiene que ser un entero. Sin esto, un valor armado
+# convertiría el `-gt` de abajo en un error de sintaxis o algo peor.
+if [[ ! "$N" =~ ^[0-9]+$ ]]; then
+    echo "boot-culprit: número de instantánea inválido: «$N»" >&2
+    exit 2
+fi
+
+# La primera instantánea con número mayor que N: la transacción sospechosa.
+sospechosa=""
+for info in "$DIR"/[0-9]*/info.xml; do
+    [ -r "$info" ] || continue
+    dir=${info%/info.xml}
+    num=${dir##*/}
+    [[ "$num" =~ ^[0-9]+$ ]] || continue
+    if [ "$num" -gt "$N" ]; then
+        if [ -z "$sospechosa" ] || [ "$num" -lt "$sospechosa" ]; then
+            sospechosa=$num
+        fi
+    fi
+done
+
+# No hay nada más nuevo: se arrancó lo último que había. No hay transacción
+# posterior que culpar, y decirlo es parte de la respuesta.
+if [ -z "$sospechosa" ]; then
+    echo "instantanea_sospechosa="
+    echo "fecha="
+    echo "descripcion="
+    exit 0
+fi
+
+# Un solo campo de cada `info.xml`, sin un parser de XML: snap-pac escribe estas
+# etiquetas en una línea cada una. Si el formato no es el esperado, el campo
+# sale vacío y el aviso lo omite en vez de inventar.
+campo() {
+    sed -n "s|.*<$1>\(.*\)</$1>.*|\1|p" "$DIR/$sospechosa/info.xml" | head -1
+}
+
+echo "instantanea_sospechosa=$sospechosa"
+echo "fecha=$(campo date)"
+echo "descripcion=$(campo description)"

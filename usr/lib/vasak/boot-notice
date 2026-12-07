@@ -1,17 +1,25 @@
 #!/bin/bash
-# Avisa, una vez por sesión, que este arranque no es el sistema de siempre.
+# Avisa, una vez por sesión, que este arranque no es el sistema de siempre, y —si
+# se arrancó una instantánea de sólo lectura— ofrece volver.
 #
-# Lo que decide está en `boot-state`; acá sólo se dice. El aviso va sin tiempo
-# de espera y con urgencia alta a propósito: es la clase de dato que sirve si se
-# lee, y que no sirve de nada tres segundos después de aparecer.
+# Lo que decide está en `boot-state`; acá sólo se dice y se actúa. El aviso va sin
+# tiempo de espera y con urgencia alta a propósito: es la clase de dato que sirve
+# si se lee, y que no sirve de nada tres segundos después de aparecer.
 #
 # El mensaje nombra las dos mitades que se descubren tarde: que el sistema está
 # de sólo lectura —lo que se instale ahora se pierde— y que la carpeta personal
 # **no** lo está, que es lo que hace que se pueda trabajar una tarde entera sin
-# notar dónde se está parado.
+# notar dónde se está parado. Y, cuando se puede, nombra la tercera: qué
+# actualización dejó el arranque así, que la saca `boot-culprit` de /.snapshots.
 #
-# Uso: boot-notice [estado]
-#      El argumento es para las pruebas: la salida de `boot-state`.
+# Los botones «volver / quedarme» sólo aparecen sobre una raíz de sólo lectura:
+# es el caso en que se arrancó una instantánea desde GRUB y todavía hay que
+# decidir. Sobre una raíz escribible ya se hizo `snapper rollback`; ahí no hay
+# nada que volver.
+#
+# Uso: boot-notice [estado] [culprit]
+#      Los argumentos son para las pruebas: la salida de `boot-state` y la de
+#      `boot-culprit`. Sin el segundo, se lo pregunta al sistema por pkexec.
 set -uo pipefail
 
 ESTADO=${1:-$(/usr/lib/vasak/boot-state)}
@@ -25,17 +33,60 @@ fecha=$(sed -n 's/^fecha=//p' <<<"$ESTADO")
 
 titulo="Estás en una versión anterior del sistema"
 if [ "$solo_lectura" = "si" ]; then
-    cuerpo="Arrancaste la instantánea $instantanea, del $fecha. El sistema está de sólo lectura: lo que instales o configures ahora se pierde al reiniciar, pero lo que guardes en tu carpeta personal queda. Para volver al sistema de siempre, reiniciá y elegí la primera entrada del menú."
+    cuerpo="Arrancaste la instantánea $instantanea, del $fecha. El sistema está de sólo lectura: lo que instales o configures ahora se pierde al reiniciar, pero lo que guardes en tu carpeta personal queda."
+
+    # Qué actualización pudo romper el arranque. `boot-culprit` lee /.snapshots,
+    # que es de root, así que va por pkexec; su acción polkit es sin contraseña
+    # en sesión activa, para no interrumpir el inicio. `</dev/null` para que no
+    # se cuelgue esperando entrada si algo falta, y `|| true` porque es un
+    # agregado: si no se puede leer, el aviso igual sirve.
+    CULPRIT=${2:-$(pkexec /usr/lib/vasak/boot-culprit "$instantanea" </dev/null 2>/dev/null || true)}
+    descripcion=$(sed -n 's/^descripcion=//p' <<<"$CULPRIT")
+    culprit_fecha=$(sed -n 's/^fecha=//p' <<<"$CULPRIT")
+    if [ -n "$descripcion" ]; then
+        cuerpo="$cuerpo La actualización que pudo romper el arranque fue «$descripcion»${culprit_fecha:+, del $culprit_fecha}. Podés volver al sistema de antes de ese cambio."
+    fi
+
+    acciones="['volver', 'Volver al sistema de siempre', 'quedarme', 'Descartar']"
 else
     # `snapper rollback` deja una instantánea escribible como raíz. Ahí no se
     # pierde nada, pero sigue siendo una versión anterior y conviene saberlo.
     cuerpo="El sistema está andando sobre la instantánea $instantanea, del $fecha. Se puede usar y escribir con normalidad; lo que no está es lo que se haya instalado después de esa fecha."
+    acciones="[]"
 fi
 
 # `gdbus` y no `notify-send`: glib2 ya es dependencia de este paquete y
 # libnotify no lo es. Un aviso no justifica un paquete más.
-exec gdbus call --session \
+respuesta=$(gdbus call --session \
     --dest org.freedesktop.Notifications \
     --object-path /org/freedesktop/Notifications \
     --method org.freedesktop.Notifications.Notify \
-    "VasakOS" 0 "drive-harddisk" "$titulo" "$cuerpo" "[]" "{'urgency': <byte 2>}" 0
+    "VasakOS" 0 "drive-harddisk" "$titulo" "$cuerpo" "$acciones" "{'urgency': <byte 2>}" 0)
+
+# Sin botones no hay nada que esperar: era sólo el aviso.
+[ "$acciones" = "[]" ] && exit 0
+
+# El id que devolvió el servidor de notificaciones, de «(uint32 7,)». Sin id
+# —cuando no hay servidor de verdad, como en las pruebas— no hay a qué señal
+# engancharse: se avisó y listo.
+id=$(sed -n 's/.*uint32 \([0-9]\{1,\}\).*/\1/p' <<<"$respuesta")
+[ -z "$id" ] && exit 0
+
+# Esperar a que se toque un botón. `gdbus monitor` imprime cada señal del
+# servidor; se mira la de nuestro id. La coma después del número evita que el 7
+# se confunda con el 70. Se lee en este mismo shell (no en una tubería) para que
+# `break` corte de verdad, y se mata al monitor al salir para no quedar colgado
+# esperando la próxima señal de otro.
+exec 3< <(gdbus monitor --session --dest org.freedesktop.Notifications)
+monitor=$!
+while read -r linea <&3; do
+    case "$linea" in
+        *"ActionInvoked (uint32 $id, 'volver')"*)
+            pkexec /usr/lib/vasak/boot-rollback "$instantanea" </dev/null || true
+            break ;;
+        *"ActionInvoked (uint32 $id, 'quedarme')"* | *"NotificationClosed (uint32 $id,"*)
+            break ;;
+    esac
+done
+kill "$monitor" 2>/dev/null || true
+exit 0

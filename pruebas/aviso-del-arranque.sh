@@ -111,7 +111,7 @@ else
 fi
 
 rm -f "$taller/aviso.txt"
-PATH="$taller/bin:$PATH" "$AVISO" "$(printf 'instantanea=42\nsolo_lectura=si\nfecha=2026-09-18\n')" >/dev/null 2>&1
+PATH="$taller/bin:$PATH" "$AVISO" "$(printf 'instantanea=42\nsolo_lectura=si\nfecha=2026-09-18\n')" "$(printf 'instantanea_sospechosa=\nfecha=\ndescripcion=\n')" >/dev/null 2>&1
 if [ -f "$taller/aviso.txt" ]; then
     ok "y una instantánea sí"
     cuerpo=$(cat "$taller/aviso.txt")

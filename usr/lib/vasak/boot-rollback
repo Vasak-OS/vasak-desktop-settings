@@ -1,0 +1,46 @@
+#!/bin/bash
+# Vuelve de verdad a la instantánea arrancada.
+#
+# Corre como root por pkexec. Es la acción destructiva de la reparación guiada:
+# `snapper rollback` cambia cuál subvolumen arranca de ahora en más, así que pide
+# contraseña (auth_admin en la política) y valida su entrada antes de tocar nada.
+#
+# El objetivo **no** es una instantánea cualquiera: es N, la que se está
+# arrancando en este momento. Se sabe que anda —se está corriendo adentro— así
+# que volver a ella es volver a un estado que arranca seguro. Quien llama
+# (`boot-notice`) pasa el número que le dio `boot-state`; acá se comprueba que sea
+# un entero y que exista como instantánea antes de hacer el rollback, para no
+# volver a un número inventado aunque el llamador se equivoque.
+#
+# Uso: boot-rollback <N> [dir-de-instantáneas] [--dry-run]
+#      N es el número de la instantánea arrancada.
+#      Los dos últimos son para las pruebas: dir dónde buscar el info.xml, y
+#      --dry-run imprime el comando de snapper en vez de correrlo.
+set -euo pipefail
+
+N=${1:-}
+DIR=${2:-/.snapshots}
+MODO=${3:-}
+
+if [[ ! "$N" =~ ^[0-9]+$ ]]; then
+    echo "boot-rollback: número de instantánea inválido: «$N»" >&2
+    exit 2
+fi
+
+# Que N sea una instantánea real, no un número suelto. `snapper` también lo
+# rechazaría, pero un rollback es de las cosas que conviene no dejar que falle a
+# mitad de camino: si no existe el info.xml, no existe la instantánea.
+if [ ! -r "$DIR/$N/info.xml" ]; then
+    echo "boot-rollback: no hay una instantánea $N en $DIR" >&2
+    exit 3
+fi
+
+if [ "$MODO" = "--dry-run" ]; then
+    echo "snapper -c root rollback $N"
+    exit 0
+fi
+
+# `snapper rollback N` deja N como la nueva raíz por omisión. Reiniciar después
+# lo completa; si la instantánea cruza un cambio de kernel, falta además
+# `restaurar-arranque` + `grub-mkconfig` (docs/volver-atras.md).
+exec snapper -c root rollback "$N"
