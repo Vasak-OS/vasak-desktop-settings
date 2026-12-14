@@ -51,7 +51,14 @@ cat > "$taller/dobles/systemctl" <<'DOBLE'
 #!/usr/bin/env bash
 exit 0
 DOBLE
-chmod +x "$taller/dobles/uwsm" "$taller/dobles/systemctl"
+cat > "$taller/dobles/systemd-cat" <<'DOBLE'
+#!/usr/bin/env bash
+# Imita `systemd-cat -t etiqueta -- comando args…`: ejecuta lo que sigue al `--`.
+while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done
+shift
+exec "$@"
+DOBLE
+chmod +x "$taller/dobles/uwsm" "$taller/dobles/systemctl" "$taller/dobles/systemd-cat"
 
 # La copia: `/usr/bin/algo` pasa a `$taller/dobles/algo`, así que lo que el
 # script invoca por ruta absoluta tampoco sale del temporal.

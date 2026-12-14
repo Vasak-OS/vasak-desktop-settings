@@ -43,6 +43,13 @@ cat > "$taller/dobles/systemd-detect-virt" <<'DOBLE'
 #!/usr/bin/env bash
 [ "$ES_VM" = 1 ]
 DOBLE
+cat > "$taller/dobles/systemd-cat" <<'DOBLE'
+#!/usr/bin/env bash
+# Imita `systemd-cat -t etiqueta -- comando args…`: ejecuta lo que sigue al `--`.
+while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done
+shift
+exec "$@"
+DOBLE
 chmod +x "$taller/dobles/"*
 
 sed "s#/usr/bin/#$taller/dobles/#g" "$SESION" > "$taller/sesion"

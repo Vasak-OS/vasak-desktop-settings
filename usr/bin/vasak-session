@@ -130,4 +130,10 @@ fi
 # imprimen sobre ella justo en el hueco entre el greeter y el escritorio y se ven
 # como «letras» antes de que dibuje nada. En el journal quedan igual para
 # depurar: `journalctl --user -t vasak-session`.
-exec systemd-cat -t vasak-session -- uwsm start -D Vasak:wlroots wayfire
+#
+# Rutas absolutas y no nombres pelados: greetd arranca la sesión con un PATH
+# mínimo que no siempre incluye `/usr/bin`, y ahí un `exec` por nombre pelado
+# falla con «not found» antes de que nada se registre. La sesión moría en el
+# acto y volvía al greeter, con el único error impreso en el vt7 y perdido —
+# justo el síntoma que no deja ni un rastro en el journal para depurar.
+exec /usr/bin/systemd-cat -t vasak-session -- /usr/bin/uwsm start -D Vasak:wlroots wayfire
