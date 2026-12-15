@@ -79,6 +79,9 @@ else
     exige "$SSHD" LoginGraceTime 30
     exige "$SSHD" ClientAliveInterval 300
     exige "$SSHD" ClientAliveCountMax 2
+    # Sólo KEX híbridos post-cuánticos: un KEX clásico cae ante «cosechar ahora,
+    # descifrar después». Sin esta línea el servidor acepta ECDH/DH puros.
+    exige "$SSHD" KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com
 
     if grep -qiE '^\s*PasswordAuthentication\b' "$SSHD"; then
         mal "fija PasswordAuthentication: es decisión de quien usa el equipo, no de la distribución"
@@ -98,6 +101,10 @@ else
             grep -qix 'permitrootlogin no' <<<"$efectiva" \
                 && ok "y sshd lo toma: permitrootlogin no" \
                 || mal "sshd parsea el drop-in pero no toma permitrootlogin no"
+            # Si el binario no conoce un algoritmo pineado, `sshd -T` ya falló arriba.
+            grep -qix 'kexalgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com' <<<"$efectiva" \
+                && ok "y sshd lo toma: kexalgorithms sólo post-cuánticos" \
+                || mal "sshd no toma kexalgorithms sólo post-cuánticos"
         else
             mal "sshd rechaza el drop-in: $efectiva"
         fi
