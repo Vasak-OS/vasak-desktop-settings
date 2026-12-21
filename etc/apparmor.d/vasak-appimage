@@ -201,8 +201,21 @@ profile vasak-appimage @{HOME}/**/*.[aA]pp[iI]mage {
   # queda en decorado frente a un AppImage.
   audit deny @{HOME}/.config/systemd/user/** rwkl,
 
-  # La memoria de Lince, cifrada. Un AppImage no la lee —va cifrada—, pero sin
-  # esto podía borrarla o reemplazar sus archivos.
+  # La carpeta de estado de Lince (`~/.local/state/vasak-assistant/`). Guarda dos
+  # cosas, y por eso esta negación de ESCRITURA es la que importa, no la de
+  # lectura:
+  #
+  #   · la memoria, cifrada: un AppImage no la lee, pero sin esto la borraba o
+  #     reemplazaba sus archivos;
+  #   · `provider.json`: la decisión de proveedor remoto —`allow_remote`, la URL y
+  #     el modelo— que antes vivía en `vasak.conf` (vasak-assistant#51, punto 2).
+  #     Se movió acá justamente porque esta carpeta no es escribible por un
+  #     AppImage; en `vasak.conf` un AppImage la torcía y mandaba las
+  #     conversaciones a su servidor. **No** está cifrada: si algún día se
+  #     relajara esta regla a sólo-lectura «porque la memoria va cifrada», se
+  #     reabriría ese hueco. El servicio además la lee sin seguir symlinks
+  #     (`O_NOFOLLOW`), para el rename del nodo padre que el perfil no puede
+  #     cerrar (ver abajo y AVISOS.md).
   audit deny @{HOME}/.local/state/vasak-assistant/** rwkl,
 
   # ── Cerrar el reemplazo del directorio contenedor ─────────────────────────

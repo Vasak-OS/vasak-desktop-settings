@@ -11,8 +11,12 @@
 # - `~/.config/systemd/user/**`: con un drop-in `override.conf` y su
 #   `ExecStart=`, un AppImage secuestra `vasak-assistant.service` y burla el
 #   owner-check por cgroup (vasak-assistant#5).
-# - `~/.local/state/vasak-assistant/**`: la memoria cifrada de Lince; sin la
-#   regla, un AppImage la borra o la reemplaza.
+# - `~/.local/state/vasak-assistant/**`: la carpeta de estado de Lince. Guarda la
+#   memoria cifrada (sin la regla, un AppImage la borra o la reemplaza) y
+#   `provider.json`, la decisión de proveedor remoto (`allow_remote`, URL, modelo)
+#   que se movió desde `vasak.conf` (vasak-assistant#51, punto 2) justamente
+#   porque esta carpeta no es escribible por un AppImage. La negación de ESCRITURA
+#   es la que cierra el hueco; `provider.json` no va cifrado.
 #
 # La regla vive sólo en un archivo de texto, así que la prueba mira el cuerpo
 # del perfil sin comentarios y dentro de las llaves (una regla comentada o fuera
@@ -83,16 +87,24 @@ for f in r w k l; do
     fi
 done
 
-tema '== la memoria cifrada de Lince =='
+tema '== la carpeta de estado de Lince: memoria cifrada y provider.json =='
 
 MEM='@\{HOME\}/\.local/state/vasak-assistant/\*\*'
 for f in r w k l; do
     if tiene "$MEM" "$f"; then
         ok "el perfil niega ~/.local/state/vasak-assistant/** con '$f'"
     else
-        mal "~/.local/state/vasak-assistant/** sin '$f': un AppImage borra o reemplaza la memoria de Lince"
+        mal "~/.local/state/vasak-assistant/** sin '$f': un AppImage toca la memoria o provider.json de Lince"
     fi
 done
+# La de escritura es la que cierra el punto 2 de vasak-assistant#51: provider.json
+# (allow_remote/URL/modelo) no va cifrado, así que relajar esto a sólo-lectura
+# «porque la memoria va cifrada» reabriría el redireccionamiento del proveedor.
+if tiene "$MEM" w; then
+    ok "y en particular niega ESCRIBIR: un AppImage no puede plantar provider.json con allow_remote"
+else
+    mal "~/.local/state/vasak-assistant/** sin 'w': un AppImage reescribe provider.json y redirige a Lince"
+fi
 
 tema '== el nodo del directorio, no sólo su contenido =='
 
