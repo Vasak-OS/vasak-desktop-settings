@@ -105,7 +105,7 @@ nodo_tiene() { grep -qE "^\s*audit deny $1 [rwkl]*$2[rwkl]*,\s*\$" <<<"$cuerpo";
 for nodo in '@\{HOME\}/\.ssh' '@\{HOME\}/\.gnupg' \
             '@\{HOME\}/\.local/share/vasak-keyring' '/run/user/\*/vasak-keyring' \
             '/run/user/\*/gnupg' '@\{HOME\}/\.aws' '@\{HOME\}/\.kube' \
-            '@\{HOME\}/\.config/gh'; do
+            '@\{HOME\}/\.config/gh' '@\{HOME\}/\.config/anthropic'; do
     for f in w l; do
         if nodo_tiene "$nodo" "$f"; then
             ok "el perfil niega el nodo $nodo con '$f'"

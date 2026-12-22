@@ -179,6 +179,12 @@ profile vasak-appimage @{HOME}/**/*.[aA]pp[iI]mage {
   audit deny @{HOME}/.config/gh/** rwkl,
   audit deny @{HOME}/.docker/config.json rwkl,
 
+  # El token del login web del asistente (Lince): `ant auth login` guarda ahí el
+  # access y el refresh token de la cuenta de Anthropic entera, y el broker lo
+  # refresca desde la misma carpeta (`ANTHROPIC_CONFIG_DIR=%h/.config/anthropic`).
+  # Es de los que abren la cuenta sin segundo factor.
+  audit deny @{HOME}/.config/anthropic/** rwkl,
+
   # ── Lo que redirige o secuestra al asistente (Lince) ──────────────────────
   #
   # Salió de las revisiones de seguridad de vasak-assistant#1 y #2.
@@ -245,6 +251,7 @@ profile vasak-appimage @{HOME}/**/*.[aA]pp[iI]mage {
   audit deny @{HOME}/.aws wl,
   audit deny @{HOME}/.kube wl,
   audit deny @{HOME}/.config/gh wl,
+  audit deny @{HOME}/.config/anthropic wl,
   audit deny @{HOME}/.config/vasak wl,
   audit deny @{HOME}/.config/systemd/user wl,
   audit deny @{HOME}/.local/state/vasak-assistant wl,
